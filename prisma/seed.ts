@@ -273,12 +273,19 @@ async function main() {
         data: { courseId: course.id, title: m.title, position: mi, isPublished: true },
       });
       for (const [li, title] of m.lessons.entries()) {
-        const seconds = between(240, 1080) * (c.level === "ADVANCED" ? 2 : 1);
+        // Alternate video and reading lessons. Seed videos have no Mux asset, so
+        // reading lessons let you try the classroom without uploading anything.
+        const isReading = li % 2 === 1;
+        const seconds = isReading ? between(180, 420) : between(240, 1080) * (c.level === "ADVANCED" ? 2 : 1);
         totalSeconds += seconds;
         const lesson = await db.lesson.create({
           data: {
             moduleId: mod.id,
             title,
+            type: isReading ? "ARTICLE" : "VIDEO",
+            content: isReading
+              ? `## ${title}\n\nThis reading lesson is part of **${m.title}**.\n\n### Key ideas\n\n- Start with the fundamentals and build up step by step.\n- Practise each idea with a small, real example.\n- Check your understanding before moving on.\n\n> Tip: take short notes as you read — you'll use them in the module quiz.`
+              : null,
             position: li,
             durationSeconds: seconds,
             isPublished: true,
@@ -295,10 +302,15 @@ async function main() {
           questions: {
             create: [0, 1, 2].map((qi) => ({
               position: qi,
-              prompt: `Question ${qi + 1} about “${m.lessons[qi % m.lessons.length]}”`,
-              explanation: "The correct answer is covered in the lesson above.",
+              prompt: `Which statement best describes “${m.lessons[qi % m.lessons.length]}”? (demo question ${qi + 1})`,
+              explanation: "Demo data: the correct answer is always the first option.",
               options: {
-                create: ["Option A", "Option B", "Option C", "Option D"].map((text, oi) => ({ text, position: oi, isCorrect: oi === qi % 4 })),
+                create: [
+                  "It is a core idea covered in this module",
+                  "It is not related to this course",
+                  "It is only relevant to experts",
+                  "None of these",
+                ].map((text, oi) => ({ text, position: oi, isCorrect: oi === 0 })),
               },
             })),
           },

@@ -10,6 +10,7 @@ export function SiteFooter() {
         </p>
         <nav className="flex gap-4">
           <Link href="/courses" className="hover:text-foreground">Courses</Link>
+          <Link href="/verify" className="hover:text-foreground">Verify a certificate</Link>
         </nav>
       </div>
     </footer>

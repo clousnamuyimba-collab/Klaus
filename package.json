@@ -31,6 +31,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@hookform/resolvers": "^7.0.22",
     "@mux/mux-player-react": "^3.14.1",
+    "@mux/mux-uploader-react": "^1.6.1",
     "@mux/ts": "^16.7.1",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
@@ -49,6 +50,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.93.0",
+    "react-markdown": "^10.1.0",
     "recharts": "^3.11.3",
     "server-only": "^0.0.1",
     "sonner": "^2.0.8",
@@ -73,6 +75,7 @@
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
     "tw-animate-css": "^1.5.0",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
   }
 }
