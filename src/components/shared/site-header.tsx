@@ -22,6 +22,9 @@ export async function SiteHeader() {
           <Button variant="ghost" size="sm" asChild>
             <Link href="/courses">Explore</Link>
           </Button>
+          <Button variant="ghost" size="sm" asChild>
+            <Link href="/pricing">Pricing</Link>
+          </Button>
         </nav>
 
         <div className="flex-1">
