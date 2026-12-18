@@ -7,7 +7,17 @@ import { hasRole } from "@/lib/auth/roles";
  * still checks permissions itself (see src/lib/auth/rbac.ts), because the
  * role in the session token can be a few seconds stale after a change.
  */
-const isSignedInRoute = createRouteMatcher(["/dashboard(.*)", "/learn(.*)", "/checkout(.*)"]);
+const isSignedInRoute = createRouteMatcher([
+  "/dashboard(.*)",
+  "/learn(.*)",
+  "/checkout(.*)",
+  "/live(.*)",
+  "/meet(.*)",
+  "/chat(.*)",
+  "/join(.*)",
+  "/exams(.*)",
+  "/assistant(.*)",
+]);
 const isInstructorRoute = createRouteMatcher(["/studio(.*)"]);
 const isAdminRoute = createRouteMatcher(["/admin(.*)"]);
 

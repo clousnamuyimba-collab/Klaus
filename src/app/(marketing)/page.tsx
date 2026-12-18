@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Award, PlayCircle, Smartphone, Users } from "lucide-react";
+import { Award, ClipboardList, MessagesSquare, PlayCircle, Smartphone, Sparkles, Users, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CourseCard } from "@/components/catalog/course-card";
 import { getCatalogCategories, getFeaturedCourses } from "@/server/queries/courses";
@@ -12,10 +12,10 @@ export default async function HomePage() {
       <section className="border-b bg-gradient-to-b from-primary/10 to-background">
         <div className="mx-auto flex max-w-7xl flex-col items-start gap-6 px-4 py-20 sm:px-6">
           <h1 className="max-w-3xl text-4xl font-bold tracking-tight sm:text-6xl">
-            Learn skills that move your career forward
+            Teach, learn and meet — all in one place
           </h1>
           <p className="max-w-2xl text-lg text-muted-foreground">
-            Video courses from expert instructors, quizzes that check your understanding, and certificates employers can verify.
+            Courses, live video classes that work on slow internet, group chats, interactive exams and an AI tutor — built for teachers and learners in Africa and everywhere.
           </p>
           <div className="flex flex-wrap gap-3">
             <Button size="lg" asChild>
@@ -62,10 +62,14 @@ export default async function HomePage() {
       <section className="border-t bg-muted/40">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-16 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
           {[
-            { icon: PlayCircle, title: "Learn at your pace", text: "HD video that adapts to your connection, and picks up where you left off." },
-            { icon: Award, title: "Earn certificates", text: "Finish a course to get a certificate with a unique code anyone can verify." },
-            { icon: Users, title: "Expert instructors", text: "Courses built by practitioners with real-world credentials." },
-            { icon: Smartphone, title: "Pay your way", text: "Card payments worldwide, plus MTN and Airtel Mobile Money." },
+            { icon: Video, title: "Live classes", text: "Zoom-style classes with screen sharing, hand raise and reactions — plus a data-saver and audio-only mode for weak networks." },
+            { icon: MessagesSquare, title: "Group chats", text: "Photos, videos, voice notes, polls, YouTube links and an AI helper in every group. Join with one link." },
+            { icon: ClipboardList, title: "Interactive exams", text: "Timed exams with instant marking, essay questions and AI-written question banks." },
+            { icon: Sparkles, title: "AI tutor", text: "Ask about any lesson and get clear, step-by-step help — day or night." },
+            { icon: PlayCircle, title: "Video courses", text: "Upload videos or paste YouTube links. Progress, quizzes and resume built in." },
+            { icon: Award, title: "Certificates", text: "Verifiable certificates with a QR code when learners finish a course." },
+            { icon: Users, title: "For every teacher", text: "Anyone can apply to teach and build courses in minutes." },
+            { icon: Smartphone, title: "Pay your way", text: "Cards worldwide, plus MTN and Airtel Mobile Money." },
           ].map(({ icon: Icon, title, text }) => (
             <div key={title} className="space-y-2">
               <Icon className="size-8 text-primary" />

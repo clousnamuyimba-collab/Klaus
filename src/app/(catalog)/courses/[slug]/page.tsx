@@ -239,7 +239,7 @@ export default async function CoursePage({ params }: PageProps) {
                       <ul className="divide-y">
                         {m.lessons.map((l) => (
                           <li key={l.id} className="flex items-center gap-3 py-2.5">
-                            {l.type === "VIDEO" ? (
+                            {l.type === "VIDEO" || l.type === "YOUTUBE" ? (
                               <PlayCircle className="size-4 shrink-0 text-muted-foreground" />
                             ) : (
                               <FileText className="size-4 shrink-0 text-muted-foreground" />

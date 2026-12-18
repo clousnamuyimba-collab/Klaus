@@ -14,7 +14,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { FileText, GripVertical, HelpCircle, Pencil, PlayCircle, Plus, Trash2 } from "lucide-react";
+import { FileText, GripVertical, HelpCircle, MonitorPlay, Pencil, PlayCircle, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,8 @@ import {
 export type BuilderLesson = {
   id: string;
   title: string;
-  type: "VIDEO" | "ARTICLE" | "RESOURCE";
+  type: "VIDEO" | "ARTICLE" | "RESOURCE" | "YOUTUBE";
+  hasYouTube: boolean;
   isPublished: boolean;
   isFreePreview: boolean;
   durationSeconds: number;
@@ -298,9 +299,10 @@ function SortableLesson({
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: l.id });
   const { save, isPending } = useSaver();
-  const Icon = l.type === "VIDEO" ? PlayCircle : FileText;
+  const Icon = l.type === "VIDEO" ? PlayCircle : l.type === "YOUTUBE" ? MonitorPlay : FileText;
 
   const videoBadge =
+    l.type === "YOUTUBE" ? (l.hasYouTube ? <Badge variant="outline">YouTube</Badge> : <Badge variant="outline">No link</Badge>) :
     l.type !== "VIDEO" ? null : l.videoStatus === "READY" ? null : l.videoStatus === "PROCESSING" || l.videoStatus === "WAITING_UPLOAD" ? (
       <Badge variant="warning">Processing</Badge>
     ) : l.videoStatus === "ERRORED" ? (

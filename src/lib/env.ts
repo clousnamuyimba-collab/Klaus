@@ -19,6 +19,8 @@ const OPTIONAL_GROUPS: Record<string, string[]> = {
   "File uploads (UploadThing)": ["UPLOADTHING_TOKEN"],
   "Card payments (Stripe)": ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"],
   "Mobile Money (Flutterwave)": ["FLUTTERWAVE_SECRET_KEY", "FLUTTERWAVE_WEBHOOK_HASH"],
+  "Live classes (LiveKit)": ["LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"],
+  "AI assistant (Anthropic)": ["ANTHROPIC_API_KEY"],
 };
 
 export function validateEnv(env: NodeJS.ProcessEnv = process.env) {

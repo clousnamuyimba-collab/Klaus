@@ -44,6 +44,7 @@ export async function getLessonForPlayer(lessonId: string, courseId: string) {
       content: true,
       durationSeconds: true,
       isFreePreview: true,
+      youtubeVideoId: true,
       moduleId: true,
       video: { select: { status: true, muxPlaybackId: true } },
       attachments: { select: { id: true, name: true, url: true, sizeBytes: true } },

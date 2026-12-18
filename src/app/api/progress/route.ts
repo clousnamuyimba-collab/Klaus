@@ -80,7 +80,7 @@ export async function POST(req: Request) {
   let watchedSeconds = existing?.watchedSeconds ?? 0;
   let completeNow = false;
 
-  if (lesson.type === "VIDEO") {
+  if (lesson.type === "VIDEO" || lesson.type === "YOUTUBE") {
     watchedSeconds = acceptWatchedDelta({
       reportedDelta: watchedDelta,
       secondsSinceLastReport: existing ? (Date.now() - existing.updatedAt.getTime()) / 1000 : null,

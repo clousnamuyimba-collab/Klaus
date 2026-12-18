@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/rbac";
 import { InstructorProfileForm } from "@/components/studio/instructor-profile-form";
 
-export const metadata: Metadata = { title: "Teach on LearnHub", description: "Share what you know and earn from every enrollment." };
+export const metadata: Metadata = { title: "Teach on HubTeacher", description: "Share what you know and earn from every enrollment." };
 
 export default async function TeachPage() {
   const user = await getCurrentUser();

@@ -53,6 +53,7 @@ export async function getCourseForEditing(courseId: string) {
               isPublished: true,
               isFreePreview: true,
               durationSeconds: true,
+              youtubeVideoId: true,
               video: { select: { status: true } },
             },
           },

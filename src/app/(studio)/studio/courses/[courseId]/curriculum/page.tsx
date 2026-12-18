@@ -20,6 +20,7 @@ export default async function CurriculumPage({ params }: { params: Promise<{ cou
       isFreePreview: l.isFreePreview,
       durationSeconds: l.durationSeconds,
       videoStatus: l.video?.status ?? null,
+      hasYouTube: !!l.youtubeVideoId,
     })),
   }));
 

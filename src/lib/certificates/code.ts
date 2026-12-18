@@ -4,8 +4,8 @@ import { customAlphabet } from "nanoid";
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 const segment = customAlphabet(ALPHABET, 4);
 
-/** e.g. "LH-7K3Q-9XWD-2M4P" — about 6 × 10^17 combinations, so not guessable. */
-export function generateVerificationCode(prefix = "LH") {
+/** e.g. "HT-7K3Q-9XWD-2M4P" — about 6 × 10^17 combinations, so not guessable. */
+export function generateVerificationCode(prefix = "HT") {
   return `${prefix}-${segment()}-${segment()}-${segment()}`;
 }
 

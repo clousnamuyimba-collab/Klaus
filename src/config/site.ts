@@ -1,5 +1,5 @@
 export const siteConfig = {
-  name: process.env.NEXT_PUBLIC_APP_NAME ?? "LearnHub",
+  name: process.env.NEXT_PUBLIC_APP_NAME ?? "HubTeacher",
   description: "Learn job-ready skills from expert instructors. Video courses, quizzes and verifiable certificates.",
   /** A video lesson counts as complete once this share of it has been watched. */
   lessonCompletionThreshold: 0.9,

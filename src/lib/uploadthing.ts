@@ -64,6 +64,63 @@ export const fileRouter = {
       });
       return { url: file.ufsUrl };
     }),
+
+  /** Photos, videos, voice notes and documents sent in a chat group. The message is created here, on the server. */
+  chatAttachment: f({
+    image: { maxFileSize: "16MB", maxFileCount: 10 },
+    video: { maxFileSize: "256MB", maxFileCount: 3 },
+    audio: { maxFileSize: "32MB", maxFileCount: 3 },
+    pdf: { maxFileSize: "64MB", maxFileCount: 10 },
+    blob: { maxFileSize: "64MB", maxFileCount: 10 },
+  })
+    .input(z.object({ groupId: z.cuid(), caption: z.string().max(2000).optional(), replyToId: z.cuid().optional() }))
+    .middleware(async ({ input }) => {
+      const { getCurrentUser } = await import("@/lib/auth/rbac");
+      const { assertCanPost } = await import("@/server/services/chat");
+      const user = await getCurrentUser();
+      if (!user) throw new UploadThingError("Please sign in");
+      try {
+        await assertCanPost(input.groupId, user.id);
+      } catch (e) {
+        throw new UploadThingError(e instanceof Error ? e.message : "Not allowed");
+      }
+      return { groupId: input.groupId, userId: user.id, caption: input.caption, replyToId: input.replyToId };
+    })
+    .onUploadComplete(async ({ metadata, file }) => {
+      const type = file.type.startsWith("image/")
+        ? "IMAGE"
+        : file.type.startsWith("video/")
+          ? "VIDEO"
+          : file.type.startsWith("audio/")
+            ? "AUDIO"
+            : "FILE";
+      const msg = await db.chatMessage.create({
+        data: {
+          groupId: metadata.groupId,
+          senderId: metadata.userId,
+          type,
+          body: metadata.caption?.trim() || null,
+          replyToId: metadata.replyToId,
+          attachmentUrl: file.ufsUrl,
+          attachmentKey: file.key,
+          attachmentName: file.name,
+          attachmentMime: file.type,
+          attachmentSize: file.size,
+        },
+      });
+      await db.chatGroup.update({ where: { id: metadata.groupId }, data: { lastMessageAt: msg.createdAt } });
+      return { messageId: msg.id };
+    }),
+
+  /** Images attached to exam questions. */
+  examImage: f({ image: { maxFileSize: "8MB", maxFileCount: 1 } })
+    .middleware(async () => {
+      const { getCurrentUser } = await import("@/lib/auth/rbac");
+      const user = await getCurrentUser();
+      if (!user) throw new UploadThingError("Please sign in");
+      return { userId: user.id };
+    })
+    .onUploadComplete(async ({ file }) => ({ url: file.ufsUrl })),
 } satisfies FileRouter;
 
 export type AppFileRouter = typeof fileRouter;

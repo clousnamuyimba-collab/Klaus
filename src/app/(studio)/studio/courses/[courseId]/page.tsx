@@ -15,7 +15,11 @@ export default async function CourseDetailsPage({ params }: { params: Promise<{ 
     ...course,
     modules: course.modules.map((m) => ({
       isPublished: m.isPublished,
-      lessons: m.lessons.map((l) => ({ isPublished: l.isPublished, type: l.type, videoReady: l.video?.status === "READY" })),
+      lessons: m.lessons.map((l) => ({
+        isPublished: l.isPublished,
+        type: l.type,
+        videoReady: l.type === "YOUTUBE" ? !!l.youtubeVideoId : l.video?.status === "READY",
+      })),
     })),
   });
 

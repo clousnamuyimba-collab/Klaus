@@ -4,6 +4,9 @@ import Markdown from "react-markdown";
 import { ChevronLeft, ChevronRight, FileDown, Loader2, Lock, VideoOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { VideoPlayer } from "@/components/player/video-player";
+import { YouTubePlayer } from "@/components/player/youtube-player";
+import { AskAiButton } from "@/components/ai/ask-ai-button";
+import { isAiEnabled } from "@/lib/ai";
 import { MarkCompleteButton } from "@/components/player/mark-complete-button";
 import { getLearnContext, getLessonForPlayer } from "@/server/queries/learn";
 import { flattenLessons, getCourseOutline } from "@/server/services/progress";
@@ -49,6 +52,15 @@ export default async function LessonPage({ params }: Props) {
 
   return (
     <div className="mx-auto max-w-5xl">
+      {lesson.type === "YOUTUBE" && lesson.youtubeVideoId && (
+        <YouTubePlayer
+          key={lesson.id}
+          lessonId={lesson.id}
+          videoId={lesson.youtubeVideoId}
+          startTime={current?.isCompleted ? 0 : (current?.lastPositionSeconds ?? 0)}
+          trackProgress={trackProgress}
+        />
+      )}
       {lesson.type === "VIDEO" && (
         <div className="bg-black">
           {playbackId ? (
@@ -86,21 +98,23 @@ export default async function LessonPage({ params }: Props) {
             <p className="text-sm text-muted-foreground">{currentModule?.title}</p>
             <h1 className="text-2xl font-semibold">{lesson.title}</h1>
           </div>
-          {trackProgress && lesson.type === "VIDEO" && current?.isCompleted && (
+          {trackProgress && (lesson.type === "VIDEO" || lesson.type === "YOUTUBE") && current?.isCompleted && (
             <span className="text-sm font-medium text-success">✓ Completed</span>
           )}
-          {trackProgress && lesson.type !== "VIDEO" && (
+          {trackProgress && lesson.type !== "VIDEO" && lesson.type !== "YOUTUBE" && (
             <MarkCompleteButton key={lesson.id} lessonId={lesson.id} isCompleted={current?.isCompleted ?? false} />
           )}
         </div>
 
-        {trackProgress && lesson.type === "VIDEO" && !current?.isCompleted && playbackId && (
+        {trackProgress && (lesson.type === "VIDEO" || lesson.type === "YOUTUBE") && !current?.isCompleted && (playbackId || lesson.youtubeVideoId) && (
           <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
             Watch at least 90% of the video to complete this lesson. Skipping ahead doesn&apos;t count.
           </p>
         )}
 
         {lesson.description && <p className="whitespace-pre-line text-muted-foreground">{lesson.description}</p>}
+
+        {isAiEnabled() && <AskAiButton lessonId={lesson.id} lessonTitle={lesson.title} />}
 
         {lesson.content && (
           <article className="prose-lesson max-w-none space-y-4 leading-7 [&_a]:text-primary [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_h2]:mt-8 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:text-lg [&_h3]:font-semibold [&_li]:ml-5 [&_ol]:list-decimal [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-4 [&_ul]:list-disc">

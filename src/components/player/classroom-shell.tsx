@@ -116,7 +116,7 @@ function Syllabus({ course, outline, hasFullAccess, isEnrolled }: Omit<Props, "c
                   {m.lessons.map((l) => {
                     const accessible = !m.isLocked && (hasFullAccess || l.isFreePreview);
                     const active = l.id === params.lessonId;
-                    const Icon = l.type === "VIDEO" ? PlayCircle : FileText;
+                    const Icon = l.type === "VIDEO" || l.type === "YOUTUBE" ? PlayCircle : FileText;
                     const content = (
                       <>
                         {l.isCompleted ? (
@@ -130,7 +130,7 @@ function Syllabus({ course, outline, hasFullAccess, isEnrolled }: Omit<Props, "c
                           <span className="block">{l.title}</span>
                           <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
                             <Icon className="size-3" />
-                            {l.durationSeconds > 0 ? formatTimestamp(l.durationSeconds) : l.type === "VIDEO" ? "Video" : "Reading"}
+                            {l.durationSeconds > 0 ? formatTimestamp(l.durationSeconds) : l.type === "VIDEO" || l.type === "YOUTUBE" ? "Video" : "Reading"}
                             {l.isFreePreview && !hasFullAccess && " · Preview"}
                           </span>
                         </span>

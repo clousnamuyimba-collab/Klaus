@@ -4,7 +4,9 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import MuxUploader from "@mux/mux-uploader-react";
 import MuxPlayer from "@mux/mux-player-react";
-import { FileDown, Loader2, Trash2 } from "lucide-react";
+import { FileDown, FileText, Loader2, MonitorPlay, Trash2, Upload } from "lucide-react";
+import { parseYouTubeId, youTubeEmbedUrl } from "@/lib/youtube";
+import { detectYouTubeDuration } from "@/lib/youtube-client";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +21,8 @@ type LessonFields = {
   id: string;
   title: string;
   description: string;
-  type: "VIDEO" | "ARTICLE" | "RESOURCE";
+  type: "VIDEO" | "ARTICLE" | "RESOURCE" | "YOUTUBE";
+  youtubeUrl: string;
   content: string;
   readingMinutes: number;
   isFreePreview: boolean;
@@ -31,6 +34,7 @@ type Attachment = { id: string; name: string; url: string; sizeBytes: number };
 export function LessonEditor({ lesson, video, attachments }: { lesson: LessonFields; video: Video; attachments: Attachment[] }) {
   const router = useRouter();
   const [values, setValues] = useState(lesson);
+  const [ytDuration, setYtDuration] = useState<number | null>(null);
   const [isPending, startTransition] = useTransition();
   const set = <K extends keyof LessonFields>(k: K, v: LessonFields[K]) => setValues((s) => ({ ...s, [k]: v }));
 
@@ -39,6 +43,12 @@ export function LessonEditor({ lesson, video, attachments }: { lesson: LessonFie
     startTransition(async () => {
       const { id: _id, ...data } = values;
       void _id;
+      if (data.type === "YOUTUBE") {
+        const id = parseYouTubeId(data.youtubeUrl);
+        if (!id) return void toast.error("Paste a valid YouTube link first.");
+        const seconds = ytDuration ?? (await detectYouTubeDuration(id));
+        Object.assign(data, { youtubeDurationSeconds: seconds || undefined });
+      }
       const res = await updateLesson(lesson.id, data);
       if (!res.ok) return void toast.error(res.message);
       toast.success("Lesson saved");
@@ -56,16 +66,22 @@ export function LessonEditor({ lesson, video, attachments }: { lesson: LessonFie
 
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Lesson type</legend>
-          <div className="flex gap-2">
-            {(["VIDEO", "ARTICLE"] as const).map((t) => (
+          <div className="grid gap-2 sm:grid-cols-3">
+            {(
+              [
+                { t: "VIDEO", label: "Upload a video", icon: Upload },
+                { t: "YOUTUBE", label: "YouTube link", icon: MonitorPlay },
+                { t: "ARTICLE", label: "Reading", icon: FileText },
+              ] as const
+            ).map(({ t, label, icon: Icon }) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => set("type", t)}
                 aria-pressed={values.type === t}
-                className={cn("rounded-md border px-4 py-2 text-sm", values.type === t && "border-primary bg-primary/10 font-medium")}
+                className={cn("flex items-center justify-center gap-2 rounded-lg border px-4 py-3 text-sm", values.type === t && "border-primary bg-primary/10 font-medium")}
               >
-                {t === "VIDEO" ? "Video" : "Reading"}
+                <Icon className="size-4" /> {label}
               </button>
             ))}
           </div>
@@ -73,6 +89,17 @@ export function LessonEditor({ lesson, video, attachments }: { lesson: LessonFie
 
         {values.type === "VIDEO" ? (
           <VideoSection lessonId={lesson.id} video={video} />
+        ) : values.type === "YOUTUBE" ? (
+          <YouTubeSection
+            url={values.youtubeUrl}
+            onChange={(url) => {
+              set("youtubeUrl", url);
+              setYtDuration(null);
+              const id = parseYouTubeId(url);
+              if (id) void detectYouTubeDuration(id).then((d) => setYtDuration(d || null));
+            }}
+            duration={ytDuration}
+          />
         ) : (
           <div className="space-y-2">
             <Label htmlFor="minutes">Estimated reading time (minutes)</Label>
@@ -139,6 +166,32 @@ export function LessonEditor({ lesson, video, attachments }: { lesson: LessonFie
           }}
         />
       </aside>
+    </div>
+  );
+}
+
+function YouTubeSection({ url, onChange, duration }: { url: string; onChange: (url: string) => void; duration: number | null }) {
+  const id = parseYouTubeId(url);
+  return (
+    <div className="space-y-3 rounded-xl border p-4">
+      <Label htmlFor="yt">Paste a YouTube link</Label>
+      <Input id="yt" value={url} onChange={(e) => onChange(e.target.value)} placeholder="https://youtu.be/…  or  https://www.youtube.com/watch?v=…" />
+      {url && !id && <p className="text-sm text-destructive">That doesn&apos;t look like a YouTube link.</p>}
+      {id && (
+        <>
+          <iframe
+            src={youTubeEmbedUrl(id)}
+            title="YouTube preview"
+            className="aspect-video w-full rounded-lg"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+          />
+          <p className="text-xs text-muted-foreground">
+            {duration ? `Length detected: ${formatTimestamp(duration)}. ` : "Detecting length… "}
+            Learners complete the lesson by watching 90% of it, just like an uploaded video.
+          </p>
+        </>
+      )}
     </div>
   );
 }

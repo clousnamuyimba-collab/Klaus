@@ -1,6 +1,8 @@
-# LearnHub — Online Learning Platform
+# HubTeacher — Teach, learn and meet in one place
 
-A production-ready Learning Management System inspired by Coursera. Learners discover courses, watch adaptive-bitrate video, pass module quizzes and earn verifiable certificates. Instructors build and sell courses and track how learners do. Admins review courses, manage users and oversee payments — by card worldwide, or **MTN and Airtel Mobile Money** in Uganda and across East Africa.
+> **🚀 Ready to go live? Follow [LAUNCH.md](LAUNCH.md)** — a 30-minute, step-by-step guide to publishing HubTeacher from this GitHub repository.
+
+HubTeacher is a production-ready learning platform: Coursera-style courses, **Zoom-style live classes built for weak networks**, **WhatsApp-style group chats** (and more), **interactive exams**, and a **Claude-powered AI tutor**. It began as a Learning Management System inspired by Coursera. Learners discover courses, watch adaptive-bitrate video, pass module quizzes and earn verifiable certificates. Instructors build and sell courses and track how learners do. Admins review courses, manage users and oversee payments — by card worldwide, or **MTN and Airtel Mobile Money** in Uganda and across East Africa.
 
 [![CI](https://github.com/clousnamuyimba-collab/Klaus/actions/workflows/ci.yml/badge.svg)](https://github.com/clousnamuyimba-collab/Klaus/actions/workflows/ci.yml)
 
@@ -17,10 +19,30 @@ A production-ready Learning Management System inspired by Coursera. Learners dis
 - **Certificates** issued automatically at 100%, as a PDF with a QR code and a unique ID that anyone can check at `/verify/{code}`. Also: "Add to LinkedIn".
 - **Payments** by card (Stripe) or Mobile Money (Flutterwave), subscriptions, and a billing page with payment history.
 
+**Live classes** (`/live`) — powered by LiveKit
+- Schedule a class or **start one instantly**, share a one-tap invite link, and send a calendar invite (.ics) that works with Google, Outlook and Apple calendars.
+- Device check before joining, gallery and speaker views, **screen sharing**, in-class chat, **raise hand**, emoji **reactions**, and host controls (mute, remove, end for everyone).
+- **Built for weak networks**: simulcast plus adaptive streaming (each person gets the quality their connection can carry), loss-resistant audio (RED), and one-tap **Data saver** and **Audio only** modes that still show shared screens.
+- **Attendance report** for every class.
+
+**Group chats** (`/chat`) — WhatsApp-style, plus more
+- Create a group and share its **invite link**. Send text, **photos, videos, files and voice notes**, with replies, reactions, edit and delete, read status and unread counts.
+- Beyond WhatsApp: built-in **polls**, **pinned messages**, **YouTube links that play inside the chat**, type **@ai** for an answer from the AI assistant, **start a live class** for the group in one tap, **announcement mode** where only admins post, and **message search**.
+
+**Interactive exams** (`/exams`)
+- Question types: multiple choice, checkboxes, true/false, **short answer (auto-marked)** and **essay**. Add a picture or a YouTube clip to any question.
+- **Generate questions with AI** from a topic or your own notes.
+- One question per screen, a question map with **flag for review**, a **countdown timer**, and **autosave** (survives a dropped connection). Results are instant, with a full answer review.
+- Opening and closing times, attempt limits, shuffling, and group-only exams. A gradebook with **AI-suggested essay marks** that you can accept or change.
+
+**AI assistant** (`/assistant`) — powered by Claude
+- A full-page tutor, plus **"Ask AI about this lesson"** inside every lesson, grounded in that lesson's content.
+- **Daily usage limits** per user keep costs predictable.
+
 **For instructors** (`/studio`)
 - Course editor: details, pricing in 10 currencies (including UGX, KES and USD), cover image and syllabus PDF uploads.
 - **Drag-and-drop curriculum builder** for modules and lessons (also works with the keyboard). Publish or unpublish any item, and move lessons between modules.
-- Lesson editor with **direct video upload to Mux**, Markdown reading content and downloadable resources.
+- Lesson editor: **upload a video** (Mux) or **paste a YouTube link** (its length is detected automatically, and the 90% rule still applies), plus Markdown reading content and downloadable resources.
 - Quiz editor: single-choice, multiple-choice and true/false questions, points, explanations and settings.
 - **Analytics**: enrollments over time, earnings, completion rate, per-lesson completion, **video drop-off curves**, and quiz averages, pass rates and the hardest question.
 
@@ -35,7 +57,9 @@ A production-ready Learning Management System inspired by Coursera. Learners dis
 | UI | Tailwind CSS v4, shadcn/ui (Radix), lucide icons, Recharts, dnd-kit |
 | Data | PostgreSQL + Prisma ORM 7 (`@prisma/adapter-pg`) |
 | Auth | Clerk, with roles (Student / Instructor / Admin) in the database and session token |
-| Video | Mux (direct uploads, adaptive streaming, optional signed playback) |
+| Video | Mux (direct uploads, adaptive streaming, optional signed playback) + YouTube lessons |
+| Live classes | LiveKit (WebRTC: simulcast, dynacast, adaptive stream) |
+| AI | Anthropic Claude (`@anthropic-ai/sdk`), streaming |
 | Files | UploadThing (images, PDFs, attachments) |
 | Payments | Stripe (cards, subscriptions) and Flutterwave (Mobile Money, cards) |
 | Certificates | @react-pdf/renderer + QR codes |

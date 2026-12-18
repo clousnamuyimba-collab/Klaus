@@ -24,6 +24,7 @@ export default async function LessonEditorPage({ params }: Props) {
           description: lesson.description ?? "",
           type: lesson.type,
           content: lesson.content ?? "",
+          youtubeUrl: lesson.youtubeVideoId ? `https://youtu.be/${lesson.youtubeVideoId}` : "",
           readingMinutes: Math.round(lesson.durationSeconds / 60),
           isFreePreview: lesson.isFreePreview,
           isPublished: lesson.isPublished,

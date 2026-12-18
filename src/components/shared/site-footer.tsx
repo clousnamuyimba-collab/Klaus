@@ -11,7 +11,7 @@ export function SiteFooter() {
         <nav className="flex gap-4">
           <Link href="/courses" className="hover:text-foreground">Courses</Link>
           <Link href="/pricing" className="hover:text-foreground">Pricing</Link>
-          <Link href="/teach" className="hover:text-foreground">Teach on LearnHub</Link>
+          <Link href="/teach" className="hover:text-foreground">Teach on HubTeacher</Link>
           <Link href="/verify" className="hover:text-foreground">Verify a certificate</Link>
         </nav>
       </div>

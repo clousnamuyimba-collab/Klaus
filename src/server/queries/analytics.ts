@@ -99,7 +99,7 @@ export async function getCourseDeepDive(courseId: string, selectedLessonId?: str
     })),
   );
 
-  const videoLessons = lessons.filter((l) => l.type === "VIDEO" && l.durationSeconds > 0);
+  const videoLessons = lessons.filter((l) => (l.type === "VIDEO" || l.type === "YOUTUBE") && l.durationSeconds > 0);
   const selected = videoLessons.find((l) => l.id === selectedLessonId) ?? videoLessons[0];
   let dropOff: { percent: number; viewers: number }[] = [];
   if (selected) {

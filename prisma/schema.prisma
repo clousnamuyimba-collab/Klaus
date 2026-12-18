@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-//  LearnHub LMS — Prisma schema (PostgreSQL)
+//  HubTeacher LMS — Prisma schema (PostgreSQL)
 //
 //  Conventions
 //  • IDs are CUIDs (URL-safe, sortable enough, not guessable).
@@ -48,6 +48,7 @@ enum LessonType {
   VIDEO
   ARTICLE
   RESOURCE
+  YOUTUBE
 }
 
 enum VideoStatus {
@@ -137,6 +138,16 @@ model User {
   certificates      Certificate[]
   payments          Payment[]
   subscriptions     Subscription[]
+  liveSessionsHosted LiveSession[]   @relation("LiveHost")
+  liveAttendance    LiveAttendance[]
+  chatGroupsCreated ChatGroup[]      @relation("ChatGroupCreator")
+  chatMemberships   ChatMember[]
+  chatMessages      ChatMessage[]
+  chatReactions     ChatReaction[]
+  chatPollVotes     ChatPollVote[]
+  examsCreated      Exam[]           @relation("ExamCreator")
+  examAttempts      ExamAttempt[]
+  aiUsage           AiUsage[]
 
   @@index([role])
 }
@@ -219,6 +230,8 @@ model Course {
   reviews      Review[]
   certificates Certificate[]
   payments     Payment[]
+  liveSessions LiveSession[]
+  exams        Exam[]
 
   @@index([status, categoryId])
   @@index([status, level])
@@ -260,6 +273,8 @@ model Lesson {
   durationSeconds Int        @default(0)
   isFreePreview   Boolean    @default(false)
   isPublished     Boolean    @default(false)
+  /// For YOUTUBE lessons: the 11-character video id parsed from the pasted link.
+  youtubeVideoId  String?
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
@@ -564,4 +579,287 @@ model WebhookEvent {
   processedAt DateTime @default(now())
 
   @@index([provider, processedAt])
+}
+
+// ═════════════════════════ LIVE CLASSES (LiveKit) ═════════════════════════
+
+enum LiveSessionStatus {
+  SCHEDULED
+  LIVE
+  ENDED
+  CANCELED
+}
+
+model LiveSession {
+  id              String            @id @default(cuid())
+  title           String
+  description     String?           @db.Text
+  hostId          String
+  courseId        String?
+  groupId         String?
+  scheduledAt     DateTime
+  durationMinutes Int               @default(60)
+  /// LiveKit room name (unguessable).
+  roomName        String            @unique
+  /// Short code used in the shareable join link.
+  inviteCode      String            @unique
+  status          LiveSessionStatus @default(SCHEDULED)
+  /// true: anyone signed in with the link can join. false: only members of the linked group/course.
+  isOpen          Boolean           @default(true)
+  startedAt       DateTime?
+  endedAt         DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  host       User             @relation("LiveHost", fields: [hostId], references: [id], onDelete: Cascade)
+  course     Course?          @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  group      ChatGroup?       @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  attendance LiveAttendance[]
+
+  @@index([hostId, scheduledAt])
+  @@index([groupId])
+  @@index([status, scheduledAt])
+}
+
+/// Who joined a live class, for the attendance report.
+model LiveAttendance {
+  id            String   @id @default(cuid())
+  sessionId     String
+  userId        String
+  firstJoinedAt DateTime @default(now())
+  lastJoinedAt  DateTime @default(now())
+  joinCount     Int      @default(1)
+
+  session LiveSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, userId])
+}
+
+// ═════════════════════════ CHAT GROUPS ═════════════════════════
+
+enum ChatRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum ChatMessageType {
+  TEXT
+  IMAGE
+  VIDEO
+  AUDIO
+  FILE
+  POLL
+  SYSTEM
+}
+
+model ChatGroup {
+  id                String   @id @default(cuid())
+  name              String
+  description       String?
+  avatarUrl         String?
+  /// Joining is by link: /join/{inviteCode}. Admins can reset it.
+  inviteCode        String   @unique
+  /// Announcement mode: only owners/admins can post.
+  onlyAdminsCanPost Boolean  @default(false)
+  createdById       String
+  lastMessageAt     DateTime @default(now())
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  createdBy    User          @relation("ChatGroupCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  members      ChatMember[]
+  messages     ChatMessage[]
+  liveSessions LiveSession[]
+  exams        Exam[]
+
+  @@index([lastMessageAt])
+}
+
+model ChatMember {
+  id         String    @id @default(cuid())
+  groupId    String
+  userId     String
+  role       ChatRole  @default(MEMBER)
+  joinedAt   DateTime  @default(now())
+  lastReadAt DateTime  @default(now())
+  mutedUntil DateTime?
+
+  group ChatGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id             String          @id @default(cuid())
+  groupId        String
+  /// null for messages from the AI assistant or the system.
+  senderId       String?
+  type           ChatMessageType @default(TEXT)
+  body           String?         @db.Text
+  attachmentUrl  String?
+  attachmentKey  String?
+  attachmentName String?
+  attachmentMime String?
+  attachmentSize Int?
+  /// First YouTube link in the message, embedded as a player.
+  youtubeId      String?
+  isAi           Boolean         @default(false)
+  replyToId      String?
+  pinnedAt       DateTime?
+  editedAt       DateTime?
+  deletedAt      DateTime?
+  createdAt      DateTime        @default(now())
+
+  group     ChatGroup      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  sender    User?          @relation(fields: [senderId], references: [id], onDelete: SetNull)
+  replyTo   ChatMessage?   @relation("Replies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies   ChatMessage[]  @relation("Replies")
+  reactions ChatReaction[]
+  poll      ChatPoll?
+
+  @@index([groupId, createdAt])
+}
+
+model ChatReaction {
+  id        String @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String
+
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji])
+}
+
+model ChatPoll {
+  id            String    @id @default(cuid())
+  messageId     String    @unique
+  question      String
+  options       String[]
+  allowMultiple Boolean   @default(false)
+  closedAt      DateTime?
+
+  message ChatMessage    @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  votes   ChatPollVote[]
+}
+
+model ChatPollVote {
+  id          String @id @default(cuid())
+  pollId      String
+  userId      String
+  optionIndex Int
+
+  poll ChatPoll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  user User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, userId, optionIndex])
+}
+
+// ═════════════════════════ EXAMS ═════════════════════════
+
+enum ExamQuestionType {
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  SHORT_ANSWER
+  ESSAY
+}
+
+enum ExamAttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  GRADED
+}
+
+model Exam {
+  id               String    @id @default(cuid())
+  title            String
+  description      String?   @db.Text
+  creatorId        String
+  courseId         String?
+  groupId          String?
+  /// Shareable link: /exams/take/{accessCode}
+  accessCode       String    @unique
+  opensAt          DateTime?
+  closesAt         DateTime?
+  durationMinutes  Int?
+  passingScore     Int       @default(50)
+  maxAttempts      Int       @default(1)
+  shuffleQuestions Boolean   @default(false)
+  /// Show the score (and correct answers) as soon as an attempt is graded.
+  showResults      Boolean   @default(true)
+  isPublished      Boolean   @default(false)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  creator   User           @relation("ExamCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  course    Course?        @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  group     ChatGroup?     @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  questions ExamQuestion[]
+  attempts  ExamAttempt[]
+
+  @@index([creatorId])
+}
+
+model ExamQuestion {
+  id             String           @id @default(cuid())
+  examId         String
+  position       Int
+  type           ExamQuestionType
+  prompt         String           @db.Text
+  /// Image URL or YouTube link shown with the question.
+  mediaUrl       String?
+  /// Choices for choice questions.
+  options        String[]
+  /// Choice questions: indexes of correct options ("0", "2"). Short answer: accepted answers.
+  correctAnswers String[]
+  points         Int              @default(1)
+  explanation    String?          @db.Text
+
+  exam Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+
+  @@index([examId, position])
+}
+
+model ExamAttempt {
+  id            String            @id @default(cuid())
+  examId        String
+  userId        String
+  status        ExamAttemptStatus @default(IN_PROGRESS)
+  /// { [questionId]: string[] } — autosaved as the learner works.
+  answers       Json              @default("{}")
+  /// { [questionId]: { points: number, feedback?: string } } — set when graded.
+  grades        Json?
+  questionOrder String[]
+  pointsEarned  Float?
+  pointsTotal   Int               @default(0)
+  score         Int?
+  passed        Boolean?
+  startedAt     DateTime          @default(now())
+  submittedAt   DateTime?
+  gradedAt      DateTime?
+
+  exam Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([examId, userId])
+}
+
+// ═════════════════════════ AI ASSISTANT ═════════════════════════
+
+/// Daily request counter per user, to keep AI costs predictable.
+model AiUsage {
+  id       String   @id @default(cuid())
+  userId   String
+  day      DateTime @db.Date
+  requests Int      @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, day])
 }

@@ -9,6 +9,7 @@ import { slugify, toMinorUnits } from "@/lib/utils";
 import { courseDetailsSchema, lessonSchema, moduleSchema, publishChecklist, quizSchema } from "@/lib/validations/studio";
 import { getMux, isSignedPlaybackEnabled } from "@/lib/mux";
 import { recomputeCourseContentStats } from "@/server/services/course-stats";
+import { parseYouTubeId } from "@/lib/youtube";
 import { runAction, UserFacingError } from "./result";
 
 const id = z.cuid();
@@ -86,7 +87,7 @@ async function checklistFor(courseId: string) {
       modules: {
         select: {
           isPublished: true,
-          lessons: { select: { isPublished: true, type: true, video: { select: { status: true } } } },
+          lessons: { select: { isPublished: true, type: true, youtubeVideoId: true, video: { select: { status: true } } } },
         },
       },
     },
@@ -95,7 +96,11 @@ async function checklistFor(courseId: string) {
     ...course,
     modules: course.modules.map((m) => ({
       isPublished: m.isPublished,
-      lessons: m.lessons.map((l) => ({ isPublished: l.isPublished, type: l.type, videoReady: l.video?.status === "READY" })),
+      lessons: m.lessons.map((l) => ({
+        isPublished: l.isPublished,
+        type: l.type,
+        videoReady: l.type === "YOUTUBE" ? !!l.youtubeVideoId : l.video?.status === "READY",
+      })),
     })),
   });
 }
@@ -208,14 +213,21 @@ export async function updateLesson(lessonId: string, input: unknown) {
   return runAction(async () => {
     const courseId = await courseIdForLesson(lessonId);
     await assertCanManageCourse(courseId);
-    const { readingMinutes, ...data } = lessonSchema.partial().parse(input);
+    const { readingMinutes, youtubeUrl, youtubeDurationSeconds, ...data } = lessonSchema.partial().parse(input);
+    let youtube = {};
+    if (data.type === "YOUTUBE") {
+      const youtubeVideoId = parseYouTubeId(youtubeUrl);
+      if (!youtubeVideoId) throw new UserFacingError("That doesn't look like a YouTube link. Paste the link from the Share button.");
+      youtube = { youtubeVideoId, ...(youtubeDurationSeconds ? { durationSeconds: youtubeDurationSeconds } : {}) };
+    }
     await db.lesson.update({
       where: { id: lessonId },
       data: {
         ...data,
+        ...youtube,
         ...(data.content !== undefined ? { content: data.content || null } : {}),
         ...(data.description !== undefined ? { description: data.description || null } : {}),
-        ...(readingMinutes !== undefined && data.type !== "VIDEO" ? { durationSeconds: readingMinutes * 60 } : {}),
+        ...(readingMinutes !== undefined && (data.type === "ARTICLE" || data.type === "RESOURCE") ? { durationSeconds: readingMinutes * 60 } : {}),
       },
     });
     await recomputeCourseContentStats(courseId);

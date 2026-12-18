@@ -28,7 +28,7 @@ describe("money", () => {
 describe("certificate codes", () => {
   it("generates readable, valid codes", () => {
     const code = generateVerificationCode();
-    expect(code).toMatch(/^LH-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
+    expect(code).toMatch(/^HT-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
     expect(normalizeVerificationCode(code)).toBe(code);
   });
   it("normalises user input and rejects junk", () => {

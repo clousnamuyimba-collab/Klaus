@@ -31,7 +31,10 @@ export const moduleSchema = z.object({
 export const lessonSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(150),
   description: z.string().trim().max(2000).optional().default(""),
-  type: z.enum(["VIDEO", "ARTICLE", "RESOURCE"]),
+  type: z.enum(["VIDEO", "ARTICLE", "RESOURCE", "YOUTUBE"]),
+  /** For YOUTUBE lessons: the pasted link, and the length the browser detected. */
+  youtubeUrl: z.string().trim().max(500).optional(),
+  youtubeDurationSeconds: z.coerce.number().int().min(0).max(86_400).optional(),
   content: z.string().max(50_000).optional().default(""),
   /** Only used for reading lessons; video length comes from Mux. */
   readingMinutes: z.coerce.number().int().min(0).max(600).optional(),
@@ -92,7 +95,7 @@ export function publishChecklist(course: {
     { label: "Publish at least one module with a lesson", done: publishedLessons.length > 0 },
     {
       label: "Every published video lesson has a processed video",
-      done: publishedLessons.every((l) => l.type !== "VIDEO" || l.videoReady),
+      done: publishedLessons.every((l) => (l.type !== "VIDEO" && l.type !== "YOUTUBE") || l.videoReady),
     },
   ];
 }

@@ -19,9 +19,9 @@ export default async function VerifyIndexPage({ searchParams }: { searchParams: 
     <div className="space-y-6 text-center">
       <ShieldCheck className="mx-auto size-12 text-primary" />
       <h1 className="text-3xl font-bold">Verify a certificate</h1>
-      <p className="text-muted-foreground">Enter the code printed on the certificate, for example LH-7K3Q-9XWD-2M4P.</p>
+      <p className="text-muted-foreground">Enter the code printed on the certificate, for example HT-7K3Q-9XWD-2M4P.</p>
       <form action={verify} className="mx-auto flex max-w-md gap-2">
-        <Input name="code" placeholder="LH-XXXX-XXXX-XXXX" required className="font-mono uppercase" aria-label="Certificate code" />
+        <Input name="code" placeholder="HT-XXXX-XXXX-XXXX" required className="font-mono uppercase" aria-label="Certificate code" />
         <Button type="submit">Verify</Button>
       </form>
       {invalid && <p className="text-sm text-destructive">That doesn&apos;t look like a valid certificate code.</p>}

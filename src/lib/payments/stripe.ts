@@ -9,6 +9,6 @@ export function isStripeEnabled() {
 
 export function getStripe() {
   if (!process.env.STRIPE_SECRET_KEY) throw new Error("STRIPE_SECRET_KEY is not set");
-  client ??= new Stripe(process.env.STRIPE_SECRET_KEY, { appInfo: { name: "LearnHub LMS" } });
+  client ??= new Stripe(process.env.STRIPE_SECRET_KEY, { appInfo: { name: "HubTeacher LMS" } });
   return client;
 }

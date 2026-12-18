@@ -213,6 +213,7 @@ async function main() {
   const seedUsers = { clerkId: { startsWith: "seed_" } };
   // Certificates protect their course from deletion, so remove demo ones first.
   await db.certificate.deleteMany({ where: { OR: [{ user: seedUsers }, { course: { instructor: seedUsers } }] } });
+  await db.chatGroup.deleteMany({ where: { createdBy: seedUsers } });
   await db.course.deleteMany({ where: { instructor: seedUsers } });
   await db.user.deleteMany({ where: seedUsers });
 
@@ -452,6 +453,68 @@ async function main() {
       update: {},
     });
   }
+
+  console.log("Creating a demo chat group, live class and exam…");
+  const owner = instructorIds[0]!;
+  const group = await db.chatGroup.create({
+    data: {
+      name: "HubTeacher Community",
+      description: "Say hello, ask questions and share resources.",
+      inviteCode: "demo-community",
+      createdById: owner,
+      members: { create: [{ userId: owner, role: "OWNER" }, ...studentIds.slice(0, 12).map((userId) => ({ userId }))] },
+    },
+  });
+  const say = (senderId: string | null, body: string, extra: Record<string, unknown> = {}) =>
+    db.chatMessage.create({ data: { groupId: group.id, senderId, body, ...extra } });
+  await say(null, "Dr. Amina Okello created the group “HubTeacher Community”", { type: "SYSTEM" });
+  await say(owner, "Welcome everyone! 👋 Introduce yourselves and tell us what you're learning.");
+  await say(studentIds[0]!, "Hello! I'm working through Python for Data Analysis.");
+  await say(owner, "Great intro to pandas here: https://www.youtube.com/watch?v=vmEHCJofslg", { youtubeId: "vmEHCJofslg" });
+  await db.chatMessage.create({
+    data: {
+      groupId: group.id,
+      senderId: owner,
+      type: "POLL",
+      body: "When should we hold this week's live revision class?",
+      poll: { create: { question: "When should we hold this week's live revision class?", options: ["Wednesday 6pm", "Thursday 7pm", "Saturday 10am"] } },
+    },
+  });
+
+  await db.liveSession.create({
+    data: {
+      title: "Weekly live revision: data cleaning",
+      description: "Bring your questions about pandas and missing data.",
+      hostId: owner,
+      groupId: group.id,
+      scheduledAt: new Date(Date.now() + 2 * 86_400_000),
+      durationMinutes: 60,
+      roomName: "ht_demo_revision_room",
+      inviteCode: "demo-revision",
+    },
+  });
+
+  await db.exam.create({
+    data: {
+      title: "Data Analysis Basics — Practice Exam",
+      description: "10 minutes. Answer every question; your score appears straight away.",
+      creatorId: owner,
+      accessCode: "demo-exam",
+      durationMinutes: 10,
+      passingScore: 60,
+      maxAttempts: 3,
+      isPublished: true,
+      questions: {
+        create: [
+          { position: 0, type: "SINGLE_CHOICE", prompt: "Which pandas function reads a CSV file?", options: ["pd.read_csv()", "pd.open()", "pd.load_csv()", "pd.csv()"], correctAnswers: ["0"], points: 1, explanation: "pd.read_csv() loads a CSV into a DataFrame." },
+          { position: 1, type: "TRUE_FALSE", prompt: "A DataFrame can hold columns of different data types.", options: ["True", "False"], correctAnswers: ["0"], points: 1 },
+          { position: 2, type: "MULTIPLE_CHOICE", prompt: "Which of these are Python data types?", options: ["list", "dict", "table", "tuple"], correctAnswers: ["0", "1", "3"], points: 2 },
+          { position: 3, type: "SHORT_ANSWER", prompt: "What value does pandas use to mark missing data? (three letters)", correctAnswers: ["NaN"], points: 1 },
+          { position: 4, type: "ESSAY", prompt: "In a few sentences, explain why cleaning data matters before analysing it.", points: 5, explanation: "Mentions accuracy, misleading results from errors/missing values, and consistency." },
+        ],
+      },
+    },
+  });
 
   console.log("Done.");
 }

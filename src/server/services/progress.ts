@@ -91,19 +91,20 @@ export async function recalculateEnrollment(userId: string, courseId: string, la
   const isComplete = outline.totalItems > 0 && outline.percent === 100;
 
   return db.$transaction(async (tx) => {
-    // Re-read inside the transaction so two simultaneous requests can't both "complete" the course.
-    const fresh = await tx.enrollment.findUniqueOrThrow({ where: { id: enrollment.id }, select: { status: true } });
-    const becameComplete = isComplete && fresh.status === "ACTIVE";
-
     await tx.enrollment.update({
       where: { id: enrollment.id },
-      data: {
-        progressPercent: outline.percent,
-        lastAccessedAt: new Date(),
-        ...(lastLessonId ? { lastLessonId } : {}),
-        ...(becameComplete ? { status: "COMPLETED", completedAt: new Date() } : {}),
-      },
+      data: { progressPercent: outline.percent, lastAccessedAt: new Date(), ...(lastLessonId ? { lastLessonId } : {}) },
     });
+
+    // Atomically claim the ACTIVE → COMPLETED transition. Postgres re-checks the
+    // WHERE clause after a concurrent update commits, so only one request wins.
+    const claimed = isComplete
+      ? await tx.enrollment.updateMany({
+          where: { id: enrollment.id, status: "ACTIVE" },
+          data: { status: "COMPLETED", completedAt: new Date() },
+        })
+      : { count: 0 };
+    const becameComplete = claimed.count === 1;
 
     let certificateCode: string | null = null;
     if (becameComplete) {

@@ -19,12 +19,12 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: learnhub
+          POSTGRES_DB: hubteacher
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/learnhub?schema=public
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hubteacher?schema=public
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       # Placeholder Clerk keys: enough to build; nothing in CI talks to Clerk.
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_ZXhhbXBsZS5jbGVyay5hY2NvdW50cy5kZXYk
