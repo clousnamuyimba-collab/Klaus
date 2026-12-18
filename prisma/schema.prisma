@@ -1,0 +1,567 @@
+// ─────────────────────────────────────────────────────────────────────────────
+//  LearnHub LMS — Prisma schema (PostgreSQL)
+//
+//  Conventions
+//  • IDs are CUIDs (URL-safe, sortable enough, not guessable).
+//  • Money is stored as Int in the currency's smallest unit (cents for USD;
+//    whole shillings for UGX, which has no minor unit) together with an
+//    ISO-4217 `currency` code. Never use floats for money.
+//  • Counters on Course (enrollmentCount, avgRating, …) are denormalised for
+//    fast catalog queries and are updated in the same transaction as the
+//    source rows.
+//  • Snapshot fields on Certificate keep a certificate valid and readable even
+//    if the user, course or instructor is later renamed.
+// ─────────────────────────────────────────────────────────────────────────────
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ═════════════════════════════ ENUMS ═════════════════════════════
+
+enum Role {
+  STUDENT
+  INSTRUCTOR
+  ADMIN
+}
+
+enum CourseLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  ALL_LEVELS
+}
+
+enum CourseStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+enum LessonType {
+  VIDEO
+  ARTICLE
+  RESOURCE
+}
+
+enum VideoStatus {
+  WAITING_UPLOAD
+  PROCESSING
+  READY
+  ERRORED
+}
+
+enum QuestionType {
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  REFUNDED
+  EXPIRED
+}
+
+enum EnrollmentSource {
+  PURCHASE
+  SUBSCRIPTION
+  FREE
+  ADMIN_GRANT
+}
+
+enum PaymentProvider {
+  STRIPE
+  FLUTTERWAVE
+}
+
+enum PaymentMethod {
+  CARD
+  MOBILE_MONEY
+  BANK_TRANSFER
+  USSD
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum BillingInterval {
+  MONTH
+  YEAR
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+// ═════════════════════════ USERS & ROLES ═════════════════════════
+
+/// Mirror of the Clerk user, kept in sync by the Clerk webhook.
+/// `role` is the source of truth for RBAC and is also copied into Clerk
+/// publicMetadata so middleware can check it without a DB round-trip.
+model User {
+  id               String   @id @default(cuid())
+  clerkId          String   @unique
+  email            String   @unique
+  name             String?
+  imageUrl         String?
+  role             Role     @default(STUDENT)
+  stripeCustomerId String?  @unique
+  isSuspended      Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  instructorProfile InstructorProfile?
+  coursesTaught     Course[]           @relation("CourseInstructor")
+  enrollments       Enrollment[]
+  lessonProgress    LessonProgress[]
+  quizAttempts      QuizAttempt[]
+  reviews           Review[]
+  certificates      Certificate[]
+  payments          Payment[]
+  subscriptions     Subscription[]
+
+  @@index([role])
+}
+
+/// Public-facing credentials shown on course landing pages.
+model InstructorProfile {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  headline       String // e.g. "Senior Data Scientist at Acme"
+  bio            String   @db.Text
+  credentials    String[] // degrees, certifications
+  expertise      String[]
+  websiteUrl     String?
+  linkedinUrl    String?
+  isVerified     Boolean  @default(false)
+  /// Revenue share in basis points (7000 = 70% to the instructor).
+  revenueShareBp Int      @default(7000)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ═════════════════════════ CATALOG ═════════════════════════
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  slug      String   @unique
+  iconName  String? // lucide icon name
+  parentId  String?
+  createdAt DateTime @default(now())
+
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children Category[] @relation("CategoryTree")
+  courses  Course[]
+
+  @@index([parentId])
+}
+
+model Course {
+  id               String       @id @default(cuid())
+  slug             String       @unique
+  title            String
+  subtitle         String?
+  description      String?      @db.Text
+  imageUrl         String?
+  promoPlaybackId  String? // Mux playback ID for the trailer
+  syllabusPdfUrl   String?
+  level            CourseLevel  @default(BEGINNER)
+  language         String       @default("en")
+  status           CourseStatus @default(DRAFT)
+  learningOutcomes String[]
+  requirements     String[]
+
+  // Pricing
+  price                  Int     @default(0) // smallest currency unit; 0 = free
+  currency               String  @default("USD") @db.Char(3)
+  includedInSubscription Boolean @default(true)
+
+  // Denormalised stats (catalog filters & landing page)
+  durationSeconds Int     @default(0)
+  lessonCount     Int     @default(0)
+  enrollmentCount Int     @default(0)
+  completionCount Int     @default(0)
+  avgRating       Decimal @default(0) @db.Decimal(3, 2)
+  ratingCount     Int     @default(0)
+
+  instructorId String
+  categoryId   String?
+  publishedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  instructor   User          @relation("CourseInstructor", fields: [instructorId], references: [id], onDelete: Restrict)
+  category     Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  modules      Module[]
+  attachments  Attachment[]
+  enrollments  Enrollment[]
+  reviews      Review[]
+  certificates Certificate[]
+  payments     Payment[]
+
+  @@index([status, categoryId])
+  @@index([status, level])
+  @@index([status, avgRating])
+  @@index([status, durationSeconds])
+  @@index([instructorId])
+}
+
+// ═════════════════════════ CURRICULUM ═════════════════════════
+
+/// `position` is reordered by the drag-and-drop builder. It is intentionally
+/// not unique so reorders can be written in one transaction without
+/// temporary collisions.
+model Module {
+  id          String   @id @default(cuid())
+  courseId    String
+  title       String
+  description String?
+  position    Int
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  course  Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons Lesson[]
+  quiz    Quiz?
+
+  @@index([courseId, position])
+}
+
+model Lesson {
+  id              String     @id @default(cuid())
+  moduleId        String
+  title           String
+  description     String?    @db.Text
+  type            LessonType @default(VIDEO)
+  content         String?    @db.Text // body for ARTICLE lessons (Markdown)
+  position        Int
+  durationSeconds Int        @default(0)
+  isFreePreview   Boolean    @default(false)
+  isPublished     Boolean    @default(false)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  module      Module           @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  video       VideoAsset?
+  attachments Attachment[]
+  progress    LessonProgress[]
+
+  @@index([moduleId, position])
+}
+
+/// One Mux asset per video lesson. Status is updated by the Mux webhook.
+model VideoAsset {
+  id              String      @id @default(cuid())
+  lessonId        String      @unique
+  muxUploadId     String?     @unique
+  muxAssetId      String?     @unique
+  muxPlaybackId   String?
+  status          VideoStatus @default(WAITING_UPLOAD)
+  durationSeconds Float?
+  aspectRatio     String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+}
+
+/// Downloadable files (syllabus PDFs, slides, worksheets) on a course or lesson.
+model Attachment {
+  id        String   @id @default(cuid())
+  name      String
+  url       String
+  fileKey   String   @unique // UploadThing key, used for deletion
+  mimeType  String
+  sizeBytes Int
+  courseId  String?
+  lessonId  String?
+  createdAt DateTime @default(now())
+
+  course Course? @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lesson Lesson? @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([courseId])
+  @@index([lessonId])
+}
+
+// ═════════════════════════ ASSESSMENTS ═════════════════════════
+
+/// A quiz sits at the end of a module and gates progress to the next one.
+model Quiz {
+  id               String   @id @default(cuid())
+  moduleId         String   @unique
+  title            String
+  description      String?
+  passingScore     Int      @default(80) // percent
+  timeLimitMinutes Int?
+  maxAttempts      Int? // null = unlimited
+  shuffleQuestions Boolean  @default(true)
+  isPublished      Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  module    Module        @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  questions Question[]
+  attempts  QuizAttempt[]
+}
+
+model Question {
+  id          String       @id @default(cuid())
+  quizId      String
+  type        QuestionType @default(SINGLE_CHOICE)
+  prompt      String       @db.Text
+  explanation String?      @db.Text // shown after grading
+  points      Int          @default(1)
+  position    Int
+
+  quiz    Quiz            @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  options AnswerOption[]
+  answers AttemptAnswer[]
+
+  @@index([quizId, position])
+}
+
+model AnswerOption {
+  id         String  @id @default(cuid())
+  questionId String
+  text       String
+  isCorrect  Boolean @default(false) // never sent to the client before grading
+  position   Int
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId])
+}
+
+/// Graded on the server; `score` is a percentage 0–100.
+model QuizAttempt {
+  id           String    @id @default(cuid())
+  userId       String
+  quizId       String
+  score        Int       @default(0)
+  pointsEarned Int       @default(0)
+  pointsTotal  Int       @default(0)
+  passed       Boolean   @default(false)
+  startedAt    DateTime  @default(now())
+  submittedAt  DateTime?
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quiz    Quiz            @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  answers AttemptAnswer[]
+
+  @@index([userId, quizId])
+  @@index([quizId, submittedAt])
+}
+
+/// Per-question answers, used for instant feedback and per-question analytics.
+model AttemptAnswer {
+  id                String   @id @default(cuid())
+  attemptId         String
+  questionId        String
+  selectedOptionIds String[]
+  isCorrect         Boolean
+
+  attempt  QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([questionId])
+}
+
+// ═════════════════════════ LEARNING & PROGRESS ═════════════════════════
+
+model Enrollment {
+  id              String           @id @default(cuid())
+  userId          String
+  courseId        String
+  status          EnrollmentStatus @default(ACTIVE)
+  source          EnrollmentSource
+  progressPercent Int              @default(0) // cached 0–100
+  lastLessonId    String? // "Resume where you left off"
+  enrolledAt      DateTime         @default(now())
+  lastAccessedAt  DateTime?
+  completedAt     DateTime?
+  /// Set when access comes from a subscription and should end with it.
+  accessExpiresAt DateTime?
+  paymentId       String?          @unique
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  payment     Payment?     @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  certificate Certificate?
+
+  @@unique([userId, courseId])
+  @@index([courseId, status])
+}
+
+/// One row per user per lesson. A video lesson is completed when the user has
+/// watched at least 90% of it (`watchedSeconds / durationSeconds >= 0.9`).
+/// `furthestPositionSeconds` across users is what the instructor drop-off
+/// chart is built from.
+model LessonProgress {
+  id                      String    @id @default(cuid())
+  userId                  String
+  lessonId                String
+  /// Unique seconds actually watched (seeking ahead does not count).
+  watchedSeconds          Int       @default(0)
+  lastPositionSeconds     Int       @default(0) // resume point
+  furthestPositionSeconds Int       @default(0)
+  isCompleted             Boolean   @default(false)
+  completedAt             DateTime?
+  updatedAt               DateTime  @updatedAt
+  createdAt               DateTime  @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+  @@index([lessonId, isCompleted])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  courseId  String
+  rating    Int // 1–5, checked in the app and by a DB CHECK constraint in the migration
+  comment   String?  @db.Text
+  isHidden  Boolean  @default(false) // moderation
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+  @@index([courseId, createdAt])
+}
+
+// ═════════════════════════ CERTIFICATES ═════════════════════════
+
+/// Issued once an enrollment reaches 100%. Anyone can check it at
+/// /verify/{verificationCode}.
+model Certificate {
+  id               String    @id @default(cuid())
+  verificationCode String    @unique // e.g. "LH-7K3Q-9XWD-2M4P"
+  userId           String
+  courseId         String
+  enrollmentId     String    @unique
+  // Snapshots, frozen at issue time
+  recipientName    String
+  courseTitle      String
+  instructorName   String
+  pdfUrl           String? // cached PDF; regenerated on demand if missing
+  issuedAt         DateTime  @default(now())
+  revokedAt        DateTime?
+  revokeReason     String?
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course     Course     @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+}
+
+// ═════════════════════════ PAYMENTS & SUBSCRIPTIONS ═════════════════════════
+
+model Payment {
+  id                    String          @id @default(cuid())
+  userId                String
+  courseId              String? // one-off course purchase
+  subscriptionId        String? // subscription invoice
+  provider              PaymentProvider
+  method                PaymentMethod   @default(CARD)
+  /// Stripe Checkout Session / PaymentIntent ID, or Flutterwave tx_ref.
+  providerRef           String          @unique
+  providerTransactionId String? // Flutterwave transaction ID, Stripe charge ID
+  amount                Int
+  currency              String          @db.Char(3)
+  status                PaymentStatus   @default(PENDING)
+  instructorEarning     Int             @default(0)
+  platformFee           Int             @default(0)
+  phoneNumber           String? // Mobile Money payer (MTN / Airtel)
+  metadata              Json?
+  paidAt                DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  course       Course?       @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  enrollment   Enrollment?
+
+  @@index([userId])
+  @@index([courseId, status])
+  @@index([status, createdAt])
+}
+
+model SubscriptionPlan {
+  id                String          @id @default(cuid())
+  name              String // "Plus Monthly"
+  slug              String          @unique
+  description       String?
+  price             Int
+  currency          String          @db.Char(3)
+  interval          BillingInterval
+  features          String[]
+  stripePriceId     String?         @unique
+  flutterwavePlanId String?         @unique
+  isActive          Boolean         @default(true)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id                     String             @id @default(cuid())
+  userId                 String
+  planId                 String
+  provider               PaymentProvider
+  providerSubscriptionId String             @unique
+  status                 SubscriptionStatus @default(ACTIVE)
+  currentPeriodStart     DateTime
+  currentPeriodEnd       DateTime
+  cancelAtPeriodEnd      Boolean            @default(false)
+  canceledAt             DateTime?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan     SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  payments Payment[]
+
+  @@index([userId, status])
+}
+
+/// Idempotency log for Stripe, Flutterwave, Mux and Clerk webhooks:
+/// an event that is already here is acknowledged and skipped.
+model WebhookEvent {
+  id          String   @id // provider's own event ID
+  provider    String // "stripe" | "flutterwave" | "mux" | "clerk"
+  type        String
+  processedAt DateTime @default(now())
+
+  @@index([provider, processedAt])
+}
