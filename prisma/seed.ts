@@ -9,6 +9,7 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type CourseLevel } from "../src/generated/prisma/client";
+import { generateVerificationCode } from "../src/lib/certificates/code";
 
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 
@@ -210,6 +211,8 @@ const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").repla
 async function main() {
   console.log("Clearing previous seed data…");
   const seedUsers = { clerkId: { startsWith: "seed_" } };
+  // Certificates protect their course from deletion, so remove demo ones first.
+  await db.certificate.deleteMany({ where: { OR: [{ user: seedUsers }, { course: { instructor: seedUsers } }] } });
   await db.course.deleteMany({ where: { instructor: seedUsers } });
   await db.user.deleteMany({ where: seedUsers });
 
@@ -267,6 +270,8 @@ async function main() {
     });
 
     const lessonIds: string[] = [];
+    const lessonMeta: { id: string; seconds: number; moduleIndex: number }[] = [];
+    const quizzes: { id: string; questions: { id: string; correctId: string; wrongId: string }[] }[] = [];
     let totalSeconds = 0;
     for (const [mi, m] of c.modules.entries()) {
       const mod = await db.module.create({
@@ -293,8 +298,9 @@ async function main() {
           },
         });
         lessonIds.push(lesson.id);
+        lessonMeta.push({ id: lesson.id, seconds, moduleIndex: mi });
       }
-      await db.quiz.create({
+      const quiz = await db.quiz.create({
         data: {
           moduleId: mod.id,
           title: `${m.title}: check your understanding`,
@@ -315,6 +321,15 @@ async function main() {
             })),
           },
         },
+        include: { questions: { include: { options: true } } },
+      });
+      quizzes.push({
+        id: quiz.id,
+        questions: quiz.questions.map((q) => ({
+          id: q.id,
+          correctId: q.options.find((o) => o.isCorrect)!.id,
+          wrongId: q.options.find((o) => !o.isCorrect)!.id,
+        })),
       });
     }
 
@@ -326,7 +341,7 @@ async function main() {
       const done = rand() < 0.35;
       const progress = done ? 100 : between(0, 90);
       if (done) completed++;
-      await db.enrollment.create({
+      const enrollment = await db.enrollment.create({
         data: {
           userId,
           courseId: course.id,
@@ -336,12 +351,72 @@ async function main() {
           completedAt: done ? new Date() : null,
           enrolledAt: new Date(publishedAt.getTime() + between(1, 15) * 86_400_000),
         },
+        include: { user: { select: { name: true } } },
       });
-      const watched = Math.round((progress / 100) * lessonIds.length);
-      if (watched > 0) {
-        await db.lessonProgress.createMany({
-          data: lessonIds.slice(0, watched).map((lessonId) => ({ userId, lessonId, isCompleted: true, completedAt: new Date() })),
+      if (done) {
+        await db.certificate.create({
+          data: {
+            verificationCode: generateVerificationCode(),
+            userId,
+            courseId: course.id,
+            enrollmentId: enrollment.id,
+            recipientName: enrollment.user.name ?? "Learner",
+            courseTitle: c.title,
+            instructorName: INSTRUCTORS[c.instructor]!.name,
+          },
         });
+      }
+      const watched = Math.round((progress / 100) * lessonMeta.length);
+      const progressRows = lessonMeta.slice(0, watched).map((l) => ({
+        userId,
+        lessonId: l.id,
+        isCompleted: true,
+        completedAt: new Date(),
+        watchedSeconds: l.seconds,
+        lastPositionSeconds: l.seconds,
+        furthestPositionSeconds: l.seconds,
+      }));
+      // The lesson they're in the middle of: stopped somewhere along the way (drives the drop-off chart).
+      const current = lessonMeta[watched];
+      if (current) {
+        const stoppedAt = Math.floor(current.seconds * (0.1 + rand() * 0.75));
+        progressRows.push({
+          userId,
+          lessonId: current.id,
+          isCompleted: false,
+          completedAt: null as unknown as Date,
+          watchedSeconds: stoppedAt,
+          lastPositionSeconds: stoppedAt,
+          furthestPositionSeconds: stoppedAt,
+        });
+      }
+      if (progressRows.length) await db.lessonProgress.createMany({ data: progressRows });
+
+      // Quiz attempts for every module they finished: sometimes a failed try first, then a pass.
+      const modulesDone = new Set(lessonMeta.slice(0, watched).map((l) => l.moduleIndex));
+      for (const [mi, quiz] of quizzes.entries()) {
+        const moduleLessons = lessonMeta.filter((l) => l.moduleIndex === mi).length;
+        const doneInModule = lessonMeta.slice(0, watched).filter((l) => l.moduleIndex === mi).length;
+        if (!modulesDone.has(mi) || doneInModule < moduleLessons) continue;
+        const tries = rand() < 0.3 ? [false, true] : [true];
+        for (const pass of tries) {
+          const answers = quiz.questions.map((q, qi) => ({ q, correct: pass || qi === 0 }));
+          const correctCount = answers.filter((a) => a.correct).length;
+          await db.quizAttempt.create({
+            data: {
+              userId,
+              quizId: quiz.id,
+              score: Math.round((correctCount / answers.length) * 100),
+              pointsEarned: correctCount,
+              pointsTotal: answers.length,
+              passed: pass,
+              submittedAt: new Date(),
+              answers: {
+                create: answers.map((a) => ({ questionId: a.q.id, selectedOptionIds: [a.correct ? a.q.correctId : a.q.wrongId], isCorrect: a.correct })),
+              },
+            },
+          });
+        }
       }
       if (progress > 40 && rand() < 0.6) {
         const rating = rand() < 0.7 ? 5 : rand() < 0.7 ? 4 : between(2, 3);

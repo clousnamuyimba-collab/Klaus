@@ -59,3 +59,10 @@ export function absoluteUrl(path = "/") {
   const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   return new URL(path, base).toString();
 }
+
+/** Inverse of toMajorUnits: "49.99" USD → 4999; "150000" UGX → 150000. */
+export function toMinorUnits(major: number, currency: string) {
+  return ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase()) ? Math.round(major) : Math.round(major * 100);
+}
+
+export const SUPPORTED_CURRENCIES = ["USD", "UGX", "KES", "TZS", "RWF", "NGN", "GHS", "ZAR", "EUR", "GBP"] as const;
