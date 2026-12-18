@@ -66,3 +66,8 @@ export function toMinorUnits(major: number, currency: string) {
 }
 
 export const SUPPORTED_CURRENCIES = ["USD", "UGX", "KES", "TZS", "RWF", "NGN", "GHS", "ZAR", "EUR", "GBP"] as const;
+
+/** The date `days` days before now. */
+export function daysAgo(days: number) {
+  return new Date(Date.now() - days * 86_400_000);
+}

@@ -21,6 +21,8 @@ import { Progress } from "@/components/ui/progress";
 import { StarRating } from "@/components/shared/star-rating";
 import { CourseThumbnail } from "@/components/catalog/course-thumbnail";
 import { EnrollButton } from "@/components/catalog/enroll-button";
+import { ReviewForm } from "@/components/catalog/review-form";
+import { db } from "@/lib/db";
 import { LEVEL_LABELS } from "@/config/site";
 import { getCurrentUser } from "@/lib/auth/rbac";
 import { formatCount, formatDuration, formatPrice, formatTimestamp } from "@/lib/utils";
@@ -57,6 +59,11 @@ export default async function CoursePage({ params }: PageProps) {
   ]);
 
   const rating = Number(course.avgRating);
+  const myReview =
+    user && enrollment && enrollment.progressPercent >= 20
+      ? await db.review.findUnique({ where: { userId_courseId: { userId: user.id, courseId: course.id } }, select: { rating: true, comment: true } })
+      : null;
+  const canReview = !!user && !!enrollment && enrollment.progressPercent >= 20 && enrollment.status !== "REFUNDED";
   const isEnrolled =
     !!enrollment &&
     (enrollment.status === "ACTIVE" || enrollment.status === "COMPLETED") &&
@@ -323,6 +330,11 @@ export default async function CoursePage({ params }: PageProps) {
           {/* ── Reviews ──────────────────────────────────────── */}
           <section>
             <h2 className="mb-4 text-xl font-semibold">Learner reviews</h2>
+            {canReview && (
+              <div className="mb-6">
+                <ReviewForm courseId={course.id} initial={myReview ?? undefined} />
+              </div>
+            )}
             {course.ratingCount === 0 ? (
               <p className="text-muted-foreground">No reviews yet. Enrolled learners can leave the first one.</p>
             ) : (
