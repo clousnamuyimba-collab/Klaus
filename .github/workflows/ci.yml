@@ -5,12 +5,31 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: learnhub
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      # Dummy URL: CI only validates and generates the Prisma client, it never connects.
-      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/learnhub?schema=public
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      # Placeholder Clerk keys: enough to build; nothing in CI talks to Clerk.
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_ZXhhbXBsZS5jbGVyay5hY2NvdW50cy5kZXYk
+      CLERK_SECRET_KEY: sk_test_ci_placeholder
+      NEXT_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,6 +37,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx prisma validate
+      - name: Validate schema
+        run: npx prisma validate
+      - name: Apply migrations
+        run: npx prisma migrate deploy
       - run: npm run lint
       - run: npm run typecheck
+      - name: Unit and integration tests
+        run: npm test
+      - name: Seed demo data
+        run: npm run db:seed
+      - name: Production build
+        run: npm run build
