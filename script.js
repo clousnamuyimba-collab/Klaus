@@ -1,5 +1,5 @@
 /* ==========================================================================
-   HuTeacher — library data and live search
+   HubTeacher — library data and live search
    ==========================================================================
 
    ✏️  HOW TO ADD A NEW RESOURCE

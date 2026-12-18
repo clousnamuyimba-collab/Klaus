@@ -1,13 +1,13 @@
-# HuTeacher
+# HubTeacher
 
 Free Ugandan study notes, lesson plans and past papers — a fast, 100% static website hosted free on GitHub Pages.
 
-**Live site:** https://huteacher.github.io
+**Live site:** https://clousnamuyimba-collab.github.io/Klaus
 
 ## Folder structure
 
 ```
-huteacher.github.io/
+clousnamuyimba-collab.github.io/Klaus/
 ├── index.html          Page layout (header, search, library, community, footer)
 ├── style.css           All styles (mobile-first)
 ├── script.js           Resource list + live search and filters
